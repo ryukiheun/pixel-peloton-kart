@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Peloton — Sunset Kart GP</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #1b1035;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #game {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+    cursor: pointer;
+  }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Pixel Peloton Sunset Kart GP: a pixel kart racer. Arrow keys or WASD to drive, Shift to drift, E to use an item, mouse to steer."></canvas>
+<p id="status" role="status" aria-live="polite">Pixel Peloton, Sunset Kart GP. Press Enter to start the race.</p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

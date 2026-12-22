@@ -36,6 +36,10 @@ export function createRace(track, rng, audio) {
     pierAnnouncedLap: 0,
     bumpCooldown: 0,
     finishTimer: 0,
+    stablePlace: 4, // last place the feedback layer has announced
+    pendingPlace: null,
+    pendingPlaceT: 0,
+    dnfTimer: 0,
     autopilot: false,
     autoDriftT: 0,
   };
@@ -57,6 +61,10 @@ export function resetRace(state) {
   state.hitstopMs = 0;
   state.pierAnnouncedLap = 0;
   state.finishTimer = 0;
+  state.stablePlace = state.player.place;
+  state.pendingPlace = null;
+  state.pendingPlaceT = 0;
+  state.dnfTimer = 0;
   for (const segment of state.track.segments) {
     for (const box of segment.itemBoxes) box.taken = false;
   }
@@ -73,10 +81,15 @@ export function startCountdown(state) {
 function makeHelpers(state) {
   return {
     audio: state.audio,
-    popup(kart, text, colour, small = false) {
+    popup(kart, text, colour, small = false, important = false) {
       if (kart && !kart.isPlayer && !small) return;
-      state.popups.push({ text, colour, t: 0, life: small ? 0.9 : 1.5, small });
-      if (state.popups.length > 4) state.popups.shift();
+      state.popups.push({ text, colour, t: 0, life: small ? 0.9 : 1.5, small, important });
+      // Overflow drops the oldest ordinary popup first, so a spin-out or a
+      // shield block is never pushed off screen by small fry.
+      while (state.popups.length > 4) {
+        const dropIndex = state.popups.findIndex((popup) => !popup.important);
+        state.popups.splice(dropIndex === -1 ? 0 : dropIndex, 1);
+      }
     },
     burst(kart, colour, count) {
       for (let i = 0; i < count; i++) {
@@ -96,7 +109,7 @@ function makeHelpers(state) {
     driftSparks(kart) {
       const colours = [INK.spark, INK.sunLow, INK.pink];
       const colour = colours[Math.max(0, kart.drift.tier - 1)] || INK.white;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         state.particles.push({
           dist: kart.totalDist - SEG_LEN * 1.5,
           x: kart.x + (i - 1) * 0.22,
@@ -106,7 +119,7 @@ function makeHelpers(state) {
           life: 0,
           maxLife: state.rng.range(0.25, 0.55),
           colour: kart.drift.tier > 0 ? colour : INK.white,
-          size: state.rng.range(70, 150),
+          size: state.rng.range(45, 95),
         });
       }
     },
@@ -131,12 +144,12 @@ function makeHelpers(state) {
 
 // A hit spins the kart exactly once — unless the Bubble Shield eats it.
 export function hitKart(state, kart, cause, helpers) {
-  if (kart.finished || kart.spinT > 0) return;
+  if (kart.finished || kart.spinT > 0 || kart.invulnT > 0) return;
   if (kart.shield) {
     kart.shield = false;
     helpers.burst(kart, INK.shield, 22);
     if (kart.isPlayer) {
-      helpers.popup(kart, 'SHIELD BLOCK!', INK.shield);
+      helpers.popup(kart, 'SHIELD BLOCK!', INK.shield, false, true);
       state.audio.shieldBlock();
       state.hitstopMs = Math.max(state.hitstopMs, HITSTOP_HIT_MS);
       state.shake = Math.max(state.shake, 3);
@@ -153,7 +166,7 @@ export function hitKart(state, kart, cause, helpers) {
   kart.boostT = 0;
   helpers.burst(kart, INK.star, 20);
   if (kart.isPlayer) {
-    helpers.popup(kart, cause === 'peel' ? 'SLICK PEEL! SPUN OUT!' : 'SEEKER HIT! SPUN OUT!', INK.red);
+    helpers.popup(kart, cause === 'peel' ? 'SLICK PEEL! SPUN OUT!' : 'SEEKER HIT! SPUN OUT!', INK.red, false, true);
     state.audio.hit();
     state.hitstopMs = Math.max(state.hitstopMs, HITSTOP_HIT_MS);
     state.shake = Math.max(state.shake, 6);
@@ -227,10 +240,23 @@ export function updateRace(state, dt, controls) {
 
   updatePickups(state, helpers);
   updateBoostPadsAndPier(state, helpers);
+  for (const kart of state.karts) kart.prevDist = kart.totalDist;
   updateHazards(state, dt, helpers);
   updateSeekers(state, dt, helpers);
   resolveKartBumps(state, helpers);
-  updatePlacesAndLaps(state, helpers);
+  updatePlacesAndLaps(state, helpers, dt);
+
+  // DNF guard: if the whole field has finished and the player still has not,
+  // the race ends on a grace timer instead of running forever.
+  if (state.phase === 'race' && !state.player.finished) {
+    const fieldHome = state.karts.every((kart) => kart.isPlayer || kart.finished);
+    state.dnfTimer = fieldHome ? state.dnfTimer + dt : 0;
+    if (state.dnfTimer > 20 || state.raceTime > 300) {
+      state.player.finished = true;
+      state.player.finishTime = state.raceTime;
+      finishPlayerRace(state, helpers);
+    }
+  }
 
   if (state.phase === 'finished') {
     state.finishTimer -= dt;
@@ -250,10 +276,23 @@ function updateParticles(state, dt) {
   if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
 }
 
+// Every segment the kart crossed since last frame. At boost speed a kart
+// covers more than one segment per frame, so testing only the segment it
+// lands on would let it jump clean over item boxes and boost pads.
+function crossedSegments(state, kart) {
+  const first = Math.floor(kart.prevDist / SEG_LEN);
+  const last = Math.floor(kart.totalDist / SEG_LEN);
+  const segments = [];
+  for (let index = first; index <= last; index++) {
+    segments.push(findSegment(state.track, index * SEG_LEN + 1));
+  }
+  return segments;
+}
+
 function updatePickups(state, helpers) {
   for (const kart of state.karts) {
     if (kart.finished || kart.item || kart.spinT > 0) continue;
-    const segment = kartSegment(state, kart);
+    for (const segment of crossedSegments(state, kart)) {
     for (const box of segment.itemBoxes) {
       if (box.taken && state.raceTime >= box.respawnAt) box.taken = false;
       if (!box.taken && Math.abs(kart.x - box.x) < 0.38) {
@@ -270,14 +309,17 @@ function updatePickups(state, helpers) {
         break;
       }
     }
+    if (kart.item) break;
+    }
   }
 }
 
 function updateBoostPadsAndPier(state, helpers) {
   for (const kart of state.karts) {
     if (kart.finished || kart.spinT > 0) continue;
-    const segment = kartSegment(state, kart);
-    if (segment.boostPadX !== null && Math.abs(kart.x - segment.boostPadX) < 0.42 && kart.boostT < 0.25) {
+    const segment = crossedSegments(state, kart)
+      .find((crossed) => crossed.boostPadX !== null && Math.abs(kart.x - crossed.boostPadX) < 0.42);
+    if (segment && kart.boostT < 0.25) {
       kart.boostT = 0.95;
       kart.boostPower = 0.85;
       helpers.burst(kart, INK.spark, 18);
@@ -323,7 +365,7 @@ function resolveKartBumps(state, helpers) {
   }
 }
 
-function updatePlacesAndLaps(state, helpers) {
+function updatePlacesAndLaps(state, helpers, dt) {
   const sorted = [...state.karts].sort((a, b) => {
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
     if (a.finished) return -1;
@@ -336,20 +378,37 @@ function updatePlacesAndLaps(state, helpers) {
   });
 
   const player = state.player;
-  if (state.phase === 'race' && player.place !== player.previousPlace && state.raceTime > 2) {
-    if (player.place < player.previousPlace) {
-      state.score += 120 * (player.previousPlace - player.place);
-      if (player.place === 1) {
-        helpers.popup(player, 'YOU LEAD THE RACE!', INK.sun);
-        state.hitstopMs = Math.max(state.hitstopMs, HITSTOP_FINISHER_MS);
-        state.audio.overtake();
-      } else {
-        helpers.popup(player, `${ordinal(player.place).toUpperCase()} PLACE!`, INK.mint, true);
-        state.audio.overtake();
-      }
-    } else {
-      helpers.popup(player, `DOWN TO ${ordinal(player.place).toUpperCase()}`, INK.coral, true);
+  // Place feedback waits for the new place to hold for half a second, so
+  // running side by side cannot farm popups, score and lead-change hitstop.
+  if (state.phase === 'race' && state.raceTime > 2 && player.place !== state.stablePlace) {
+    if (state.pendingPlace !== player.place) {
+      state.pendingPlace = player.place;
+      state.pendingPlaceT = 0;
     }
+    state.pendingPlaceT += dt;
+    if (state.pendingPlaceT >= 0.5) {
+      const fromPlace = state.stablePlace;
+      state.stablePlace = player.place;
+      state.pendingPlace = null;
+      state.pendingPlaceT = 0;
+      if (player.place < fromPlace) {
+        state.score += 120 * (fromPlace - player.place);
+        if (player.place === 1) {
+          helpers.popup(player, 'YOU LEAD THE RACE!', INK.sun, false, true);
+          state.hitstopMs = Math.max(state.hitstopMs, HITSTOP_FINISHER_MS);
+          state.audio.overtake();
+        } else {
+          helpers.popup(player, `${ordinal(player.place).toUpperCase()} PLACE!`, INK.mint, true);
+          state.audio.overtake();
+        }
+      } else {
+        helpers.popup(player, `DOWN TO ${ordinal(player.place).toUpperCase()}`, INK.coral, true);
+      }
+    }
+  } else {
+    state.pendingPlace = null;
+    state.pendingPlaceT = 0;
+    if (state.raceTime <= 2) state.stablePlace = player.place;
   }
 
   for (const kart of state.karts) {

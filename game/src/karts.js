@@ -45,6 +45,8 @@ export function createKart(id) {
     boostT: 0,
     boostPower: 0,
     spinT: 0,
+    invulnT: 0, // brief grace after a spin so one hit never chains into the next
+    prevDist: -(row * SEG_LEN * 9 + SEG_LEN * 6),
     shield: false,
     item: null,
     rouletteT: 0,
@@ -79,7 +81,11 @@ export function speedFraction(kart) {
 // Shared per-kart timers: boost burn-down, roulette, the single spin.
 function tickKartTimers(state, kart, dt, helpers) {
   if (kart.boostT > 0) kart.boostT = Math.max(0, kart.boostT - dt);
-  if (kart.spinT > 0) kart.spinT = Math.max(0, kart.spinT - dt);
+  if (kart.spinT > 0) {
+    kart.spinT = Math.max(0, kart.spinT - dt);
+    if (kart.spinT === 0) kart.invulnT = 1;
+  }
+  if (kart.invulnT > 0) kart.invulnT = Math.max(0, kart.invulnT - dt);
   if (kart.rouletteT > 0) {
     kart.rouletteT -= dt;
     if (kart.isPlayer && Math.floor(state.time * 14) !== Math.floor((state.time - dt) * 14)) {
@@ -106,7 +112,7 @@ export function updatePlayerKart(state, dt, controls, helpers) {
   const boosting = kart.boostT > 0;
 
   // Longitudinal: accelerate, brake, coast, boost surge, off-road bog-down.
-  const topSpeed = MAX_SPEED * (boosting ? 1.34 : kart.offRoad ? 0.44 : 1);
+  const topSpeed = MAX_SPEED * (boosting ? 1.34 : kart.onPier ? 1.15 : kart.offRoad ? 0.44 : 1); // pier planks raise the cap: the shortcut pays
   if (kart.spinT > 0) {
     kart.speed = Math.max(MAX_SPEED * 0.16, kart.speed - MAX_SPEED * 1.5 * dt);
   } else if (boosting) {
@@ -190,6 +196,7 @@ export function updateAiKart(state, kart, dt, helpers) {
   const bendSlowdown = 1 - Math.min(0.4, Math.abs(segment.curve) * 0.055) * (1.35 - kart.skill);
   let topSpeed = MAX_SPEED * kart.skill * bendSlowdown * (1 + rubber);
   if (kart.boostT > 0) topSpeed = MAX_SPEED * 1.3;
+  else if (kart.onPier) topSpeed *= 1.13; // rivals who know the cut get its pace too
   if (kart.offRoad) topSpeed = Math.min(topSpeed, MAX_SPEED * 0.46);
   if (kart.spinT > 0) topSpeed = MAX_SPEED * 0.15;
 

@@ -363,7 +363,7 @@ export function drawScene(ctx, state, dt) {
     const segment = segmentFor(particle.dist);
     if (!segment) continue;
     const projected = projectOnSegment(segment, particle.dist, particle.x, particle.height);
-    const size = clamp(projected.width(particle.size), 1, 26);
+    const size = clamp(projected.width(particle.size), 1, 12); // sparks read as sparks, not blobs
     ctx.save();
     ctx.globalAlpha = clamp(1 - particle.life / particle.maxLife, 0, 1);
     rect(ctx, projected.x - size / 2, projected.y - size / 2, size, size, particle.colour);
@@ -372,7 +372,7 @@ export function drawScene(ctx, state, dt) {
 
   // The player kart, big at the bottom centre, leaning into the steering.
   const playerScreenX = VIEW_W / 2 - player.steerVisual * 9 - player.driftVisual * 7;
-  const playerGroundY = VIEW_H - 12;
+  const playerGroundY = VIEW_H - 22; // exhaust flames stay inside the frame
   if (player.offRoad && player.speed > 0) {
     for (let i = 0; i < 7; i++) {
       const dustX = playerScreenX + (state.rng.next() - 0.5) * 120;

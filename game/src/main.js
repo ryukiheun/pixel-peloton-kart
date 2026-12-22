@@ -76,7 +76,7 @@ function handleMetaInput() {
     if (input.consume('MouseClick')) {
       if (insideButton(PAUSE_BUTTON, input.mouseX, input.mouseY)) state.paused = !state.paused;
       else if (insideButton(MUTE_BUTTON, input.mouseX, input.mouseY)) toggleMute();
-      else input.pressed.add('MouseClick'); // a click on the track fires the item
+      // a click on the track is gas only; the item lives on right-click / E / F
     }
   }
 }
@@ -92,6 +92,8 @@ function frame(now) {
   const controls = input.driving();
   if (!state.paused) {
     updateRace(state, rawDt * (state.timeScale || 1), controls);
+  } else {
+    state.shake = Math.max(0, state.shake - rawDt * 26); // no endless trembling behind the pause board
   }
   input.endFrame();
 

@@ -30,8 +30,8 @@ function commonRaceState(state, raceTime, score) {
   state.score = score;
   state.autopilot = true;
   state.timeScale = 0.1; // slow motion keeps the staged composition while flames flicker
-  state.player.bestLap = 31.842;
-  state.player.lapTimes = [32.416];
+  state.player.bestLap = 26.418; // in line with the 24-28s laps the autopilot runs
+  state.player.lapTimes = [27.204];
 }
 
 export function applyShot(state, name) {
@@ -45,8 +45,8 @@ export function applyShot(state, name) {
     state.countdownT = 2.3; // the "2" is on screen, lights lit, grid full
     state.lastCountShown = 2;
     state.timeScale = 0.06;
-    // Four rows of two, player at the back-right, so all eight karts and the
-    // gantry are in frame for the countdown shot.
+    // Four rows of two ahead of the camera so the whole grid and the
+    // gantry read in one frame for the countdown shot.
     const rows = [
       [byName().MANGO, -0.42, 0], [byName().VIOLET, 0.42, 0],
       [byName().MINTY, -0.42, 1], [byName().COCOA, 0.42, 1],
@@ -66,10 +66,10 @@ export function applyShot(state, name) {
   if (name === 'cover') {
     // Lap 2 on the cliff-top left: rivals ahead in three colours, an item-box row
     // coming up, the player drifting at tier 2 with boost flames lit.
-    commonRaceState(state, 74.2, 2450);
+    commonRaceState(state, 41.6, 2450);
     const base = trackLength + 659 * SEG_LEN;
     placeKart(state, state.player, base, -0.18, 0.97);
-    placeKart(state, byName().MANGO, base + SEG_LEN * 17, 0.34, 0.95);
+    placeKart(state, byName().MANGO, base + SEG_LEN * 30, -0.78, 0.95); // left lane, clear of boxes and Violet's tag
     placeKart(state, byName().VIOLET, base + SEG_LEN * 10, -0.42, 0.94);
     placeKart(state, byName().MINTY, base + SEG_LEN * 5, 0.52, 0.93);
     placeKart(state, byName.Cocoa || byName().COCOA, base - SEG_LEN * 14, 0.1, 0.92);
@@ -96,12 +96,12 @@ export function applyShot(state, name) {
   if (name === 'action') {
     // On the pier shortcut with the bubble up: a rival spins ahead, a peel waits
     // behind, and a Seeker Spark is already hunting the leader.
-    commonRaceState(state, 96.5, 3180);
+    commonRaceState(state, 44.8, 3180);
     const base = trackLength + 928 * SEG_LEN;
     placeKart(state, state.player, base, 1.52, 0.96);
-    placeKart(state, byName().MANGO, base + SEG_LEN * 16, -0.2, 0.95);
-    placeKart(state, byName().VIOLET, base + SEG_LEN * 9.5, 0.15, 0.94);
-    placeKart(state, byName().PEPPER, base + SEG_LEN * 4.6, 0.62, 0.4);
+    placeKart(state, byName().MANGO, base + SEG_LEN * 23, 1.02, 0.95);
+    placeKart(state, byName().VIOLET, base + SEG_LEN * 17, 0.42, 0.94);
+    placeKart(state, byName().PEPPER, base + SEG_LEN * 6.5, 1.42, 0.4);
     placeKart(state, byName().MINTY, base - SEG_LEN * 11, 0.15, 0.92);
     placeKart(state, byName().COCOA, base - SEG_LEN * 22, -0.28, 0.9);
     placeKart(state, byName().SKY, base - SEG_LEN * 34, 0.4, 0.89);
@@ -114,7 +114,7 @@ export function applyShot(state, name) {
     byName().PEPPER.spinT = 0.62; // mid-spin, exactly one rotation
     state.hazards.push({ dist: base - SEG_LEN * 6, x: 0.2, ownerId: player.id, bornAt: state.raceTime - 2, ttl: 20 });
     state.seekers.push({
-      dist: base + SEG_LEN * 12.5, x: 0.05, speed: MAX_SPEED * 1.45,
+      dist: base + SEG_LEN * 13.5, x: 0.5, speed: MAX_SPEED * 1.45,
       ownerId: player.id, targetId: byName().VIOLET.id, ttl: 5,
     });
     state.shotControls = { steer: 0, accelerate: true, brake: false, drift: false, useItem: false };
@@ -127,11 +127,11 @@ export function applyShot(state, name) {
 
   if (name === 'final') {
     // Final lap, gantry in sight, side by side with MANGO for the win.
-    commonRaceState(state, 128.4, 4720);
+    commonRaceState(state, 79.4, 4720);
     const base = trackLength * 2 + (state.track.segments.length - 27) * SEG_LEN;
     placeKart(state, state.player, base, -0.3, 1.02);
-    placeKart(state, byName().MANGO, base + SEG_LEN * 3.4, 0.38, 0.99);
-    placeKart(state, byName().VIOLET, base - SEG_LEN * 12, 0.05, 0.94);
+    placeKart(state, byName().MANGO, base + SEG_LEN * 7, 0.28, 0.99);
+    placeKart(state, byName().VIOLET, base - SEG_LEN * 9, -0.35, 0.94);
     placeKart(state, byName().MINTY, base - SEG_LEN * 21, -0.4, 0.93);
     placeKart(state, byName().COCOA, base - SEG_LEN * 33, 0.3, 0.91);
     placeKart(state, byName().SKY, base - SEG_LEN * 45, -0.15, 0.9);
@@ -141,9 +141,10 @@ export function applyShot(state, name) {
     player.item = 'turbo';
     player.boostT = 1.2;
     player.boostPower = 1;
-    player.lapTimes = [32.416, 31.842];
+    player.lapTimes = [27.204, 26.418];
     state.shotControls = { steer: 0, accelerate: true, brake: false, drift: false, useItem: false };
-    state.banner = { text: 'FINAL LAP!', sub: 'Bring it home', colour: INK.red, t: 0.4, life: 9 };
+    state.banner = { text: 'LAST STRAIGHT!', sub: 'Mango is right there', colour: INK.red, t: 0.4, life: 9 };
+    state.stablePlace = 2;
     settlePlaces(state);
     return true;
   }

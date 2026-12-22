@@ -166,6 +166,11 @@ export class GameAudio {
     this.noiseBurst(0.16, 0.08, 2400, 3400);
   }
 
+  warning() {
+    this.tone(880, 0.11, 'square', 0.14);
+    this.tone(880, 0.11, 'square', 0.14, null, 0.14);
+  }
+
   overtake() {
     this.tone(784, 0.1, 'square', 0.12);
     this.tone(1046, 0.16, 'square', 0.12, null, 0.07);

@@ -132,7 +132,7 @@ export function drawHud(ctx, state, muted) {
     const pulse = 1 + Math.sin(state.time * 6) * 0.05;
     drawItemIcon(ctx, player.item, 500, 40, 46 * pulse, state.time);
     smallText(ctx, ITEMS[player.item].name, 500, 76, 11, ITEMS[player.item].colour, 'center');
-    smallText(ctx, 'E / CLICK', 500, 88, 10, INK.metal, 'center');
+    smallText(ctx, 'E / R-CLICK', 500, 88, 10, INK.metal, 'center');
   } else {
     bigText(ctx, '?', 500, 41, 34, 'rgba(255,255,255,0.4)');
     smallText(ctx, 'NO ITEM', 500, 76, 11, INK.metal, 'center');
@@ -144,6 +144,13 @@ export function drawHud(ctx, state, muted) {
   for (const [button, label] of [[MUTE_BUTTON, muted ? 'MUTE' : 'SOUND'], [PAUSE_BUTTON, 'II']]) {
     panel(ctx, button.x, button.y, button.w, button.h, INK.metal);
     smallText(ctx, label, button.x + button.w / 2, button.y + button.h / 2 + 1, label.length > 2 ? 9 : 14, INK.white, 'center');
+  }
+
+  // Incoming seeker warning: a homing spark aimed at the player must read
+  // before it hits, not only in the spin that follows.
+  if (state.seekers.some((seeker) => seeker.targetId === player.id) && Math.floor(state.time * 3) % 2 === 0) {
+    panel(ctx, 246, 78, 148, 24, INK.red);
+    smallText(ctx, 'SEEKER INCOMING!', 320, 94, 12, INK.white, 'center');
   }
 
   drawMinimap(ctx, state);
@@ -228,10 +235,13 @@ function drawSpeedometer(ctx, state) {
 }
 
 function drawPopupsAndBanner(ctx, state) {
+  // Popups sit below the banner panel while one is up, so the two layers
+  // never print over each other.
+  const popupBaseY = state.banner ? 222 : 112;
   state.popups.forEach((popup, index) => {
     const age = popup.t / popup.life;
     const scale = age < 0.16 ? 0.7 + (age / 0.16) * 0.42 : 1.12 - Math.max(0, age - 0.16) * 0.14;
-    const y = 112 + index * 30 - age * 14;
+    const y = popupBaseY + index * 28 - age * 10;
     ctx.save();
     ctx.globalAlpha = age > 0.75 ? 1 - (age - 0.75) / 0.25 : 1;
     bigText(ctx, popup.text, 320, y, Math.round((popup.small ? 19 : 27) * scale), popup.colour);
@@ -244,8 +254,8 @@ function drawPopupsAndBanner(ctx, state) {
     const slide = age < 0.14 ? (age / 0.14 - 1) * 46 : 0;
     ctx.save();
     ctx.globalAlpha = age > 0.82 ? 1 - (age - 0.82) / 0.18 : 1;
-    panel(ctx, 172, 124 + slide, 296, banner.sub ? 66 : 52, banner.colour);
-    bigText(ctx, banner.text, 320, 148 + slide, 34, banner.colour);
+    panel(ctx, 196, 124 + slide, 248, banner.sub ? 66 : 52, banner.colour); // ends at x=444, clear of the score panel
+    bigText(ctx, banner.text, 320, 148 + slide, banner.text.length > 11 ? 24 : 30, banner.colour);
     if (banner.sub) smallText(ctx, banner.sub, 320, 176 + slide, 13, INK.white, 'center');
     ctx.restore();
   }
@@ -263,6 +273,7 @@ function drawCountdown(ctx, state) {
   const fraction = (state.countdownT - 0.4) % 1;
   const size = Math.round(92 - fraction * 22);
   bigText(ctx, String(shown), 320, 196, size, INK.sun);
+  panel(ctx, 148, 232, 344, 24, INK.sun);
   smallText(ctx, 'HOLD ACCELERATE FOR A ROCKET START', 320, 248, 13, INK.white, 'center');
 }
 
@@ -279,10 +290,10 @@ export function drawTitle(ctx, state) {
   smallText(ctx, 'HOW TO DRIVE', 26, 184, 14, INK.sunCore);
   const lines = [
     'ARROWS / WASD   steer + gas',
-    'SHIFT / SPACE   hold to drift',
-    '  release for a mini-boost',
-    'E / F / CLICK   use item',
-    'MOUSE           move to steer',
+    'SHIFT / SPACE   drift in bends',
+    '  release = mini-boost',
+    'E / F / R-CLICK use item',
+    'MOUSE point=steer hold=gas',
     'P pause · M mute',
   ];
   lines.forEach((line, i) => smallText(ctx, line, 26, 204 + i * 14, 12, INK.white));
@@ -315,9 +326,9 @@ export function drawPause(ctx) {
   bigText(ctx, 'PAUSED', 320, 112, 38, INK.sun);
   const lines = [
     'ARROWS / WASD   steer + gas',
-    'SHIFT / SPACE   drift, release = boost',
-    'E / F / CLICK   use item',
-    'MOUSE           move to steer, hold = gas',
+    'SHIFT / SPACE   drift in bends, release = boost',
+    'E / F / R-CLICK use item',
+    'MOUSE           point = steer, hold = gas',
     'Grab prize boxes, dodge slick peels,',
     'and try the PIER CUT shortcut!',
     '',

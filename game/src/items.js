@@ -96,6 +96,8 @@ export function useItem(state, kart, helpers) {
     if (kart.isPlayer) {
       helpers.popup(kart, target ? `SEEKER -> ${target.name}!` : 'SEEKER SPARK!', INK.spark);
       helpers.audio.boost();
+    } else if (target && target.isPlayer) {
+      helpers.audio.warning(); // the HUD banner carries the rest of the warning
     }
   }
   return true;

@@ -1,3 +1,6 @@
+// Pixel Kart GP: drift, boost and outrun seven AI rivals over three laps.
+// A single-file pixel 2.5D kart racer with items, slipstream and a rank HUD.
+// This entry program hands the game and its screenshots to the make.fun grader.
 // Pixel Kart GP — a pixel 2.5D kart racer (Node 22, standard library only): the game is this
 // directory's game/ folder, one static index.html a desktop browser loads offline (canvas,
 // keyboard + mouse, AI rivals, laps/rank HUD, items and boost, WebAudio sound, no network).
